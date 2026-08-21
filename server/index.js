@@ -129,13 +129,6 @@ async function main() {
 
   const attachUpgradeHandlers = (server) => {
     server.on("upgrade", handleServerUpgrade);
-    server.on("newListener", (eventName, listener) => {
-      if (eventName !== "upgrade") return;
-      if (listener === handleServerUpgrade) return;
-      process.nextTick(() => {
-        server.removeListener("upgrade", listener);
-      });
-    });
   };
 
   for (const server of servers) {
