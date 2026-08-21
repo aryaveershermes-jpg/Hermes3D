@@ -7,11 +7,11 @@ import { afterEach, describe, expect, it } from "vitest";
 const makeTempDir = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
 describe("server studio upstream gateway settings", () => {
-  const priorStateDir = process.env.HERMES_STATE_DIR;
+  const originalEnv = { ...process.env };
   let tempDir: string | null = null;
 
   afterEach(() => {
-    process.env.HERMES_STATE_DIR = priorStateDir;
+    process.env = { ...originalEnv };
     if (tempDir) {
       fs.rmSync(tempDir, { recursive: true, force: true });
       tempDir = null;
@@ -54,5 +54,34 @@ describe("server studio upstream gateway settings", () => {
     const settings = loadUpstreamGatewaySettings(process.env);
     expect(settings.url).toBe("ws://gateway.example:18789");
     expect(settings.token).toBe("tok-local");
+  });
+
+  it("prefers explicit runtime gateway env over stale persisted settings", async () => {
+    tempDir = makeTempDir("studio-upstream-env-override");
+    process.env.HERMES_STATE_DIR = tempDir;
+    process.env.HERMES3D_GATEWAY_URL = "wss://hermes-host.example:10000";
+    process.env.HERMES3D_GATEWAY_TOKEN = "runtime-token";
+    process.env.HERMES3D_GATEWAY_ADAPTER_TYPE = "hermes-agent";
+
+    fs.mkdirSync(path.join(tempDir, "hermes3d"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tempDir, "hermes3d", "settings.json"),
+      JSON.stringify({
+        gateway: {
+          url: "ws://localhost:18789",
+          token: "stale-token",
+          adapterType: "hermes",
+        },
+      }),
+      "utf8"
+    );
+
+    const { loadUpstreamGatewaySettings } = await import("../../server/studio-settings");
+    const settings = loadUpstreamGatewaySettings(process.env);
+    expect(settings).toMatchObject({
+      url: "wss://hermes-host.example:10000",
+      token: "runtime-token",
+      adapterType: "hermes-agent",
+    });
   });
 });
